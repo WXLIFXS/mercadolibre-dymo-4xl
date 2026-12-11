@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Aplicacion macOS para recortar e imprimir guias de MercadoLibre en DYMO 4XL.
+Aplicacion para recortar e imprimir guias PDF en formato termico 4x6.
 
 Flujo:
 1. El usuario arrastra un PDF a la ventana.
 2. Se toma la primera pagina.
 3. Se recorta la parte superior segun el porcentaje elegido.
 4. Se crea un PDF temporal 4x6 pulgadas.
-5. Se envia a CUPS/macOS con lp.
+5. Se envia una copia a la cola termica seleccionada.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, List, Optional, Tuple
 
-import fitz  # PyMuPDF
+import pymupdf as fitz
 
 try:
     from tkinterdnd2 import DND_FILES, TkinterDnD
@@ -37,12 +37,13 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 
-DEFAULT_PRINTER_NAME = "DYMO_LabelWriter_4XL"
+DEFAULT_PRINTER_NAME = ""
 LABEL_WIDTH_PT = 4 * 72
 LABEL_HEIGHT_PT = 6 * 72
 MACOS_COMMAND_FALLBACKS = {
     "lp": "/usr/bin/lp",
     "lpstat": "/usr/bin/lpstat",
+    "lpoptions": "/usr/bin/lpoptions",
 }
 
 
@@ -81,6 +82,7 @@ def run_command(args: List[str]) -> subprocess.CompletedProcess[str]:
         check=False,
         capture_output=True,
         text=True,
+        timeout=12,
     )
 
 
@@ -133,43 +135,39 @@ def list_printers() -> List[str]:
     return printers
 
 
+def select_queue(names: List[str], requested: str) -> str:
+    requested = requested.strip()
+    if requested:
+        if requested in names:
+            return requested
+        raise PrinterError("La impresora elegida ya no está disponible. Actualiza la lista.")
+    dymo = [n for n in names if "dymo" in normalize_printer_name(n)
+            and "4xl" in normalize_printer_name(n)]
+    if len(dymo) == 1:
+        return dymo[0]
+    raise PrinterError("Selecciona una impresora térmica 4×6 de la lista.")
+
+
 def resolve_printer(requested_name: str) -> str:
-    requested_name = requested_name.strip() or DEFAULT_PRINTER_NAME
-    try:
-        printers = list_printers()
-    except PrinterError as exc:
-        # If CUPS cannot list printers but the user supplied an exact queue name,
-        # let lp try it directly and surface the real print error if it fails.
-        if requested_name:
-            return requested_name
-        raise exc
+    return select_queue(list_printers(), requested_name)
 
-    if not printers:
-        raise PrinterError("No hay impresoras configuradas en macOS.")
 
-    requested_clean = normalize_printer_name(requested_name)
-    for printer in printers:
-        if printer == requested_name:
-            return printer
-
-    for printer in printers:
-        printer_clean = normalize_printer_name(printer)
-        if printer_clean == requested_clean or requested_clean in printer_clean:
-            return printer
-
-    dymo_candidates = [
-        printer
-        for printer in printers
-        if "dymo" in normalize_printer_name(printer)
-        and "4xl" in normalize_printer_name(printer)
-    ]
-    if len(dymo_candidates) == 1:
-        return dymo_candidates[0]
-
-    available = ", ".join(printers)
-    raise PrinterError(
-        f'No se encontro la impresora "{requested_name}". Impresoras disponibles: {available}'
-    )
+def cups_media_4x6(options: str) -> str:
+    """Select an explicit supported portrait form, not the CUPS default."""
+    candidates = []
+    for line in options.splitlines():
+        if not re.match(r"^PageSize(?:/[^:]*)?:", line, flags=re.IGNORECASE):
+            continue
+        for token in line.split(":",1)[1].split():
+            token = token.lstrip("*")
+            k = token.casefold()
+            if (k in {"w288h432", "4x6", "4x6in", "na_index-4x6_4x6in", "custom.4x6in"}
+                    or re.fullmatch(r"[0-9]+_(?:durable_)?4_in_x_6_in", k)
+                    or re.fullmatch(r"(?:om_|oe_)?(?:[a-z_-]*_)?10[12](?:\.\d+)?x15[23](?:\.\d+)?mm", k)):
+                candidates.append(token)
+    if candidates:
+        return min(candidates, key=lambda x: (not x.casefold().startswith("1744907"),))
+    raise PrinterError("La cola no anuncia formato vertical 4×6. Configúralo en el controlador y vuelve a intentar.")
 
 
 def crop_first_page_to_4x6(
@@ -247,6 +245,8 @@ def rect_to_crop_config(page_rect: fitz.Rect, rect: fitz.Rect, fill_label: bool 
 
 def detect_label_crop_config(page: fitz.Page, fill_label: bool = True) -> Optional[CropConfig]:
     page_rect = page.rect
+    if abs(page_rect.width - 288) <= 5 and abs(page_rect.height - 432) <= 5:
+        return CropConfig(0, 0, 100, 100, fill_label)
     candidates: List[fitz.Rect] = []
     for drawing in page.get_drawings():
         rect = drawing.get("rect")
@@ -267,16 +267,18 @@ def detect_label_crop_config(page: fitz.Page, fill_label: bool = True) -> Option
 
 def print_pdf(pdf_path: Path, printer_name: str) -> str:
     resolved_printer = resolve_printer(printer_name)
-    args = [
-        "lp",
-        "-d",
-        resolved_printer,
-        "-o",
-        "media=Custom.4x6in",
-        "-o",
-        "fit-to-page",
-        str(pdf_path),
-    ]
+    options = run_command(["lpoptions", "-p", resolved_printer, "-l"])
+    if options.returncode != 0:
+        raise PrinterError("CUPS no pudo comprobar el tamaño de la cola seleccionada.")
+    media = cups_media_4x6(options.stdout)
+    with fitz.open(pdf_path) as doc:
+        if len(doc) != 1 or abs(doc[0].rect.width - 288) > .5 or abs(doc[0].rect.height - 432) > .5:
+            raise PrinterError("La etiqueta debe ser una sola página de 4×6.")
+        samples = doc[0].get_pixmap(dpi=72, colorspace=fitz.csGRAY, alpha=False).samples
+        if sum(v < 180 for v in samples) < len(samples) * .002:
+            raise PrinterError("El recorte parece estar en blanco. Corrígelo en la vista previa.")
+    args = ["lp", "-d", resolved_printer, "-n", "1", "-o", f"PageSize={media}",
+            "-o", "fit-to-page", str(pdf_path)]
     result = run_command(args)
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "Error desconocido al imprimir.").strip()
@@ -306,7 +308,7 @@ class App:
         else:
             self.root = TkinterDnD.Tk()
 
-        self.root.title("MercadoLibre a DYMO 4XL")
+        self.root.title("Guías PDF a etiqueta 4×6")
         self.root.geometry("980x720")
         self.root.minsize(860, 620)
 
@@ -319,7 +321,8 @@ class App:
         self.preview_offset_x = 0
         self.preview_offset_y = 0
 
-        self.printer_var = tk.StringVar(value=os.getenv("DYMO_PRINTER", DEFAULT_PRINTER_NAME))
+        self.printer_var = tk.StringVar(value="")
+        self.refreshing_printers = False
         default_crop = CropConfig()
         self.x_var = tk.DoubleVar(value=default_crop.x_percent)
         self.y_var = tk.DoubleVar(value=default_crop.y_percent)
@@ -332,13 +335,14 @@ class App:
         self.temp_file_var = tk.StringVar(value="PDF temporal: pendiente")
 
         self.build_ui()
+        self.root.after(0, self.refresh_printers)
         self.root.after(100, self.consume_events)
 
     def build_ui(self) -> None:
         main = ttk.Frame(self.root, padding=18)
         main.pack(fill=tk.BOTH, expand=True)
 
-        ttk.Label(main, text="MercadoLibre -> DYMO 4XL", font=("Helvetica", 17, "bold")).pack(anchor=tk.W)
+        ttk.Label(main, text="Guías PDF → etiqueta térmica 4×6", font=("Helvetica", 17, "bold")).pack(anchor=tk.W)
         ttk.Label(
             main,
             text="Suelta la guia PDF, ajusta el rectangulo rojo si hace falta y manda a imprimir en etiqueta 4x6.",
@@ -388,6 +392,11 @@ class App:
         ).pack(fill=tk.X, padx=8, pady=4)
         ttk.Button(
             presets,
+            text="Página completa",
+            command=lambda: self.apply_preset(0.0, 0.0, 100.0, 100.0),
+        ).pack(fill=tk.X, padx=8, pady=4)
+        ttk.Button(
+            presets,
             text="Superior completo",
             command=lambda: self.apply_preset(0.0, 0.0, 100.0, 55.0),
         ).pack(fill=tk.X, padx=8, pady=(4, 8))
@@ -407,7 +416,9 @@ class App:
 
         printer_box = ttk.LabelFrame(side, text="Impresora")
         printer_box.pack(fill=tk.X, pady=(12, 0))
-        ttk.Entry(printer_box, textvariable=self.printer_var, width=28).pack(fill=tk.X, padx=8, pady=8)
+        self.printer_box = ttk.Combobox(printer_box, textvariable=self.printer_var, width=28, state="readonly")
+        self.printer_box.pack(fill=tk.X, padx=8, pady=(8, 2))
+        ttk.Button(printer_box, text="Actualizar impresoras", command=self.refresh_printers).pack(fill=tk.X, padx=8, pady=(2, 8))
 
         status_box = ttk.Frame(main)
         status_box.pack(fill=tk.X, pady=(14, 0))
@@ -417,6 +428,17 @@ class App:
 
         if TkinterDnD is None:
             self.status_var.set("Falta instalar tkinterdnd2; usa el boton para seleccionar PDF")
+
+    def refresh_printers(self) -> None:
+        if self.refreshing_printers:
+            return
+        self.refreshing_printers = True
+        def scan() -> None:
+            try:
+                self.events.put(("printers", list_printers()))
+            except (OSError, subprocess.SubprocessError, RuntimeError):
+                self.events.put(("printers", []))
+        threading.Thread(target=scan, daemon=True).start()
 
     def add_slider(
         self,
@@ -481,19 +503,27 @@ class App:
             fill_label=self.fill_var.get(),
         )
 
-    def load_pdf_for_preview(self, pdf_path: Path) -> None:
+    def load_pdf_for_preview(self, pdf_path: Path) -> bool:
+        self.selected_pdf = None
         if self.preview_doc is not None:
             self.preview_doc.close()
-        self.preview_doc = fitz.open(pdf_path)
-        if self.preview_doc.page_count < 1:
-            raise PdfProcessingError("El PDF no tiene paginas.")
+            self.preview_doc = None
+        doc = fitz.open(pdf_path)
+        if doc.page_count < 1 or doc.needs_pass:
+            doc.close()
+            raise PdfProcessingError("El PDF está vacío o protegido.")
+        self.preview_doc = doc
         detected = detect_label_crop_config(self.preview_doc.load_page(0), fill_label=True)
         if detected is not None:
             self.apply_crop_config(detected)
+        else:
+            self.apply_crop_config(CropConfig())
         self.selected_pdf = pdf_path
         self.last_file_var.set(f"Archivo: {pdf_path}")
-        self.status_var.set("Guia detectada; revisa el rectangulo rojo y presiona Imprimir etiqueta")
+        self.status_var.set("Revisa el rectángulo rojo antes de imprimir" if detected
+                            else "Sin detección automática: ajusta el recorte antes de imprimir")
         self.render_preview()
+        return detected is not None
 
     def render_preview(self) -> None:
         if not hasattr(self, "preview_canvas"):
@@ -566,8 +596,8 @@ class App:
 
     def prepare_pdf(self, pdf_path: Path) -> None:
         try:
-            self.load_pdf_for_preview(pdf_path)
-            if self.auto_print_var.get():
+            detected = self.load_pdf_for_preview(pdf_path)
+            if detected and self.auto_print_var.get():
                 self.print_selected_pdf()
         except Exception as exc:
             self.status_var.set("Error")
@@ -581,6 +611,9 @@ class App:
 
     def start_job(self, pdf_path: Path) -> None:
         if self.is_busy:
+            return
+        if not self.printer_var.get().strip():
+            messagebox.showinfo("Elige impresora", "Selecciona una impresora 4×6 en la lista.")
             return
         self.is_busy = True
         self.last_file_var.set(f"Archivo: {pdf_path}")
@@ -618,7 +651,17 @@ class App:
         try:
             while True:
                 event, payload = self.events.get_nowait()
-                if event == "status":
+                if event == "printers":
+                    self.refreshing_printers = False
+                    self.printer_box["values"] = payload
+                    current = self.printer_var.get()
+                    self.printer_var.set(current if current in payload else "")
+                    if not self.printer_var.get():
+                        try:
+                            self.printer_var.set(select_queue(payload, ""))
+                        except PrinterError:
+                            pass
+                elif event == "status":
                     self.status_var.set(str(payload))
                 elif event == "cropped":
                     self.temp_file_var.set(f"PDF temporal: {payload}")

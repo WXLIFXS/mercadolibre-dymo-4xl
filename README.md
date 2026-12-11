@@ -1,16 +1,20 @@
-# Mercado Libre → DYMO 4XL
+# Guías PDF → etiqueta térmica 4 × 6
 
-Herramienta local para convertir la primera página de una guía PDF a **4 × 6 pulgadas (102 × 152 mm)**, revisar el recorte y mandar una etiqueta a la DYMO LabelWriter 4XL. No se conecta a Mercado Libre y no necesita una contraseña ni una API.
+Aplicación libre para convertir la primera página de una guía PDF a **4 × 6 pulgadas (aprox. 102 × 152 mm)**, revisar el recorte y mandar una sola copia a la cola elegida. Nació para las guías de Mercado Libre y la DYMO LabelWriter 4XL. No se conecta a tiendas, no necesita contraseña ni envía archivos por Internet.
 
-- Elige o arrastra el PDF. La app detecta el marco vectorial y permite mover el recorte cuando la detección no coincide.
-- Revisa la vista previa antes de imprimir. La opción de imprimir al soltar está apagada al abrir.
-- En Windows se bloquean recortes casi en blanco y el reenvío de la misma guía (archivo idéntico). Si un trabajo queda incierto, revisa la cola antes de intentar otra impresión. El registro conserva huellas, no los datos del destinatario.
+## Cómo funciona
 
-## Empezar
+1. Abre o arrastra el PDF. Si ya mide 4 × 6, la aplicación toma la página completa. Si la guía ocupa parte de una hoja carta o A4, busca un marco vectorial y muestra el rectángulo rojo.
+2. Comprueba que el recorte incluya la etiqueta completa, especialmente el código de barras. Cuando el PDF no tenga un marco reconocible, ajusta izquierda, arriba, ancho y alto. Puedes desmarcar **Forzar llenado 4x6** para no deformar el contenido.
+3. Selecciona la cola térmica en **Impresora** y pulsa **Imprimir etiqueta**. **Actualizar impresoras** vuelve a consultar las colas instaladas. Solo se elige automáticamente cuando hay una sola DYMO 4XL; para Zebra u otra marca la selección es explícita. Si la cola no anuncia un tamaño vertical 4 × 6 compatible, la aplicación no manda el trabajo.
 
-1. Instala [el controlador oficial de DYMO](https://www.dymo.com/user-guide.html) para tu sistema. El controlador no está incluido. Conecta la impresora y confirma que tu cola ofrezca etiquetas 4 × 6 pulgadas. La 4XL debe aparecer como tal en Windows.
-2. Usa Python 3.12 con Tk. Puedes verificar Tk con `python -m tkinter`.
-3. Desde la carpeta del repositorio, ejecuta las instrucciones de tu sistema.
+La detección no es OCR ni reconoce tiendas, barcodes o etiquetas por contenido. Con PDFs de Amazon o marketplaces distintos, en especial si no tienen marco vectorial, usa el ajuste manual y la vista previa. La impresión automática _al soltar_ está apagada al iniciar y no se activa cuando no hay detección. No vigila la carpeta de Descargas.
+
+## Instalar y ejecutar
+
+- [Descargar código fuente ZIP](https://github.com/WXLIFXS/mercadolibre-dymo-4xl/archive/refs/heads/main.zip), o clonar el repositorio.
+- Instalar Python 3.12 con Tcl/Tk (comprueba con `python -m tkinter`).
+- Instalar el controlador de tu modelo: [centro oficial DYMO](https://www.dymo.com/user-guide.html), [controladores oficiales Zebra ZD421 para Windows](https://www.zebra.com/la/es/support-downloads/printers/desktop/zd421.html), [guía Zebra para macOS con CUPS](https://support.zebra.com/article/000012134). Los controladores no están incluidos.
 
 ### macOS
 
@@ -21,7 +25,7 @@ python -m pip install -r requirements.txt
 python macos/dymo_mercadolibre_printer.py
 ```
 
-La versión Mac usa CUPS (`lp`, `lpstat`). Si tu cola tiene otro nombre, escríbelo en el campo de impresora. Puede requerir una distribución de Python que incluya Tk.
+Usa [CUPS](https://openprinting.github.io/cups/doc/options.html). En la cola DYMO probada, el formato identificado es `1744907_4_in_x_6_in`. En Zebra u otra marca, configura una cola de etiquetas con un tamaño vertical de 4 × 6. CUPS debe enumerar ese formato en `lpoptions -p NOMBRE_DE_COLA -l`; anunciar únicamente «Custom» no basta para que la aplicación lo seleccione. No cambia las preferencias de tu impresora.
 
 ### Windows 10/11 x64 (PowerShell)
 
@@ -31,16 +35,18 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe windows\dymo_mercadolibre_printer.py
 ```
 
-El programa usa el controlador oficial y el administrador de impresión de Windows. La app no requiere administrador para imprimir, pero la instalación del controlador sí puede solicitarlo. La compilación local se abrió en Windows 11; la impresión física todavía no está verificada en esa máquina.
+El administrador de impresión de Windows debe mostrar el tamaño de 4 × 6 vertical como opción del controlador. La app no requiere administrador para imprimir; el instalador del controlador sí puede requerirlo. La versión Windows registra huellas del PDF para no enviar dos veces la misma guía, incluso si no pudo confirmar el primer intento. Revisa la cola ante un envío incierto. El bloqueo persistente de duplicados todavía no está implementado en la versión macOS.
 
-## Comprobaciones sin imprimir
+**Pruebas y límites:** la detección, el recorte, la selección de colas y el rechazo de tamaños incorrectos se comprueban con guías sintéticas y llamadas simuladas. No se validó en papel con Zebra, Amazon u otras marcas o formatos comerciales. Un envío aceptado por la cola no confirma que haya salido la etiqueta. No hay ejecutables publicados en este repositorio.
 
-Con el entorno virtual activo, ejecuta `python tests/smoke.py` (en PowerShell, usa `.\.venv\Scripts\python.exe tests\smoke.py`). Usa un PDF sintético temporal; no abre la impresora ni envía trabajos.
+## Código, pruebas y licencia
 
-## Privacidad y dependencias
+- [`macos/`](macos/): interfaz y backend CUPS.
+- [`windows/`](windows/): interfaz y puente al administrador de impresión de Windows.
+- [`tests/`](tests/): pruebas sin enviar trabajos a la impresora; ejecuta `python tests/smoke.py` desde el entorno virtual.
 
-Las guías de envío pueden contener datos personales. No subas guías, capturas, archivos temporales ni registros al repositorio. La aplicación procesa archivos localmente y crea un PDF recortado en la carpeta temporal del sistema; elimínalo cuando ya no lo necesites.
+Escrito en **Python**, con **Tkinter** y **tkinterdnd2** para la interfaz, y **PyMuPDF** para detectar marcos, recortar y rasterizar el PDF. El código del proyecto está disponible bajo [GNU AGPL versión 3](LICENSE): se puede usar, estudiar, modificar y redistribuir conforme a sus términos. [PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html) ofrece AGPL o licencia comercial; [tkinterdnd2](https://pypi.org/project/tkinterdnd2/) y los demás componentes conservan sus propias licencias.
 
-Dependencias externas: [PyMuPDF](https://pymupdf.readthedocs.io/en/latest/about.html) (AGPL o licencia comercial) y [tkinterdnd2](https://pypi.org/project/tkinterdnd2/) (MIT para el envoltorio; los componentes Tcl/Tk conservan sus licencias). Este repositorio no incluye los paquetes, portables ni controladores. Revisa las licencias de las dependencias antes de distribuir un ejecutable.
+Las guías pueden contener datos personales. No subas guías, capturas ni registros al repositorio. La app procesa archivos localmente y guarda un PDF recortado en la carpeta temporal del sistema; elimina ese archivo cuando ya no lo necesites. Autoimpresión y selección de impresora no se sincronizan en red.
 
-Proyecto independiente; no es un producto oficial de Mercado Libre ni DYMO.
+Proyecto independiente. No es un producto oficial de Mercado Libre, Amazon, DYMO ni Zebra.

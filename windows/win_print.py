@@ -22,7 +22,7 @@ $submitted=$false
 try {
     $d=[Drawing.Printing.PrintDocument]::new()
     $d.PrinterSettings.PrinterName=$env:ML_DYMO_QUEUE
-    if (-not $d.PrinterSettings.IsValid) { throw 'No se encontró la cola DYMO 4XL.' }
+    if (-not $d.PrinterSettings.IsValid) { throw 'No se encontró la cola de impresión seleccionada.' }
     $d.PrinterSettings.Copies=1
     $d.DocumentName=$env:ML_DYMO_JOB
     $d.PrintController=[Drawing.Printing.StandardPrintController]::new()
@@ -31,7 +31,7 @@ try {
     $paper=$d.PrinterSettings.PaperSizes | Where-Object {
         [Math]::Abs($_.Width-400) -le 6 -and [Math]::Abs($_.Height-600) -le 6
     } | Select-Object -First 1
-    if (-not $paper) { throw 'El controlador no ofrece papel 4×6 pulgadas. Configura la etiqueta 1744907 (102×152 mm) y vuelve a intentar.' }
+    if (-not $paper) { throw 'El controlador no ofrece papel 4×6 pulgadas. Configura un formato vertical de 102×152 mm y vuelve a intentar.' }
     $d.DefaultPageSettings.PaperSize=$paper
     $img=[Drawing.Image]::FromFile($env:ML_DYMO_RASTER)
     $d.add_PrintPage({
@@ -71,14 +71,15 @@ def find_queue(names, requested):
     def dymo(name):
         v = re.sub(r"[^a-z0-9]", "", name.casefold())
         return "dymo" in v and "4xl" in v
+    requested = requested.strip()
+    if requested:
+        if requested in names:
+            return requested
+        raise RuntimeError("La impresora elegida ya no está disponible. Actualiza la lista.")
     choices = [n for n in names if dymo(n)]
-    if requested in choices:
-        return requested
     if len(choices) == 1:
         return choices[0]
-    if choices:
-        raise RuntimeError("Hay varias DYMO 4XL: escribe el nombre exacto de la cola.")
-    raise RuntimeError("Windows no detecta una DYMO LabelWriter 4XL. Instala el controlador oficial y conecta la impresora.")
+    raise RuntimeError("Selecciona una impresora térmica 4×6 de la lista.")
 
 def claim(db, digest):
     with closing(sqlite3.connect(db)) as c, c:
@@ -122,7 +123,7 @@ def print_label(pdf, queue_name, original_pdf=None):
             raise RuntimeError("Esta guía ya se envió o quedó pendiente de confirmar. Revisa la cola de Windows; no se enviará otra copia.")
         try:
             r = powershell(SUBMIT, ML_DYMO_QUEUE=queue_name, ML_DYMO_RASTER=str(raster),
-                           ML_DYMO_JOB="MercadoLibre 4x6 " + digest[:10])
+                           ML_DYMO_JOB="Etiqueta 4x6 " + digest[:10])
         except (subprocess.TimeoutExpired, OSError) as e:
             raise RuntimeError("No se pudo confirmar el envío. Revisa la cola antes de volver a imprimir.") from e
         if r.returncode == 2:
