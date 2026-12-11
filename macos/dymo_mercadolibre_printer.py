@@ -76,7 +76,15 @@ def normalize_printer_name(name: str) -> str:
 
 
 def run_command(args: List[str]) -> subprocess.CompletedProcess[str]:
-    executable = shutil.which(args[0]) or MACOS_COMMAND_FALLBACKS.get(args[0], args[0])
+    executable = shutil.which(args[0])
+    if not executable and sys.platform == "darwin":
+        fallback = MACOS_COMMAND_FALLBACKS.get(args[0])
+        if fallback and Path(fallback).is_file():
+            executable = fallback
+    if not executable:
+        raise PrinterError(
+            f"No se encontró '{args[0]}'. Instala el cliente CUPS y verifica que esté en PATH."
+        )
     return subprocess.run(
         [executable, *args[1:]],
         check=False,
@@ -303,10 +311,22 @@ def parse_dropped_files(raw_data: str, tk_root: tk.Tk) -> List[Path]:
 
 class App:
     def __init__(self) -> None:
+        self.dnd_available = False
         if TkinterDnD is None:
             self.root = tk.Tk()
         else:
-            self.root = TkinterDnD.Tk()
+            class DragRoot(tk.Tk, TkinterDnD.DnDWrapper):
+                pass
+
+            self.root = DragRoot()
+            try:
+                self.root.TkdndVersion = TkinterDnD._require(self.root)
+                self.dnd_available = True
+            except (RuntimeError, tk.TclError, OSError):
+                # Some Linux display servers or CPU architectures have no compatible tkdnd.
+                # Tk itself still works, so leave the file chooser available.
+                self.root.destroy()
+                self.root = tk.Tk()
 
         self.root.title("Guías PDF a etiqueta 4×6")
         self.root.geometry("980x720")
@@ -361,7 +381,7 @@ class App:
         self.preview_canvas.pack(fill=tk.BOTH, expand=True)
         self.preview_canvas.bind("<Configure>", lambda _event: self.render_preview())
 
-        if DND_FILES is not None:
+        if self.dnd_available and DND_FILES is not None:
             self.drop_frame.drop_target_register(DND_FILES)
             self.drop_frame.dnd_bind("<<Drop>>", self.handle_drop)
             self.preview_canvas.drop_target_register(DND_FILES)
@@ -426,8 +446,8 @@ class App:
         ttk.Label(status_box, textvariable=self.last_file_var, wraplength=880).pack(anchor=tk.W, pady=(4, 0))
         ttk.Label(status_box, textvariable=self.temp_file_var, wraplength=880).pack(anchor=tk.W, pady=(4, 0))
 
-        if TkinterDnD is None:
-            self.status_var.set("Falta instalar tkinterdnd2; usa el boton para seleccionar PDF")
+        if not self.dnd_available:
+            self.status_var.set("Arrastrar no está disponible; usa Seleccionar PDF")
 
     def refresh_printers(self) -> None:
         if self.refreshing_printers:
@@ -436,8 +456,9 @@ class App:
         def scan() -> None:
             try:
                 self.events.put(("printers", list_printers()))
-            except (OSError, subprocess.SubprocessError, RuntimeError):
+            except (OSError, subprocess.SubprocessError, RuntimeError) as error:
                 self.events.put(("printers", []))
+                self.events.put(("status", str(error)))
         threading.Thread(target=scan, daemon=True).start()
 
     def add_slider(

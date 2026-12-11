@@ -27,6 +27,20 @@ python macos/dymo_mercadolibre_printer.py
 
 Usa [CUPS](https://openprinting.github.io/cups/doc/options.html). En la cola DYMO probada, el formato identificado es `1744907_4_in_x_6_in`. En Zebra u otra marca, configura una cola de etiquetas con un tamaño vertical de 4 × 6. CUPS debe enumerar ese formato en `lpoptions -p NOMBRE_DE_COLA -l`; anunciar únicamente «Custom» no basta para que la aplicación lo seleccione. No cambia las preferencias de tu impresora.
 
+### Linux (escritorio con Tk y CUPS)
+
+Instala Tk para Python, soporte de entornos virtuales y el cliente CUPS. En Debian 13 o Ubuntu 24.04 LTS:
+
+```sh
+sudo apt install python3-tk python3-venv cups-client
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python linux/dymo_mercadolibre_printer.py
+```
+
+Configura antes tu impresora en el panel de impresión de la distribución o en tu servidor CUPS. Si vas a conectar la impresora a esa computadora y todavía no tiene un servidor de impresión, instala también el paquete `cups`. Usa un controlador de Linux compatible con tu modelo; la aplicación no instala ni modifica colas. Comprueba que `lpstat -e` muestre la cola y que `lpoptions -p NOMBRE_DE_COLA -l` anuncie un formato vertical de 4 × 6. Si el arrastre no funciona en tu escritorio o arquitectura, puedes abrir la guía con **Seleccionar PDF**. No hace falta administrador para ejecutar la app. Para servidores sin escritorio, el lanzador gráfico no aplica.
+
 ### Windows 10/11 x64 (PowerShell)
 
 ```powershell
@@ -35,13 +49,14 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe windows\dymo_mercadolibre_printer.py
 ```
 
-El administrador de impresión de Windows debe mostrar el tamaño de 4 × 6 vertical como opción del controlador. La app no requiere administrador para imprimir; el instalador del controlador sí puede requerirlo. La versión Windows registra huellas del PDF para no enviar dos veces la misma guía, incluso si no pudo confirmar el primer intento. Revisa la cola ante un envío incierto. El bloqueo persistente de duplicados todavía no está implementado en la versión macOS.
+El administrador de impresión de Windows debe mostrar el tamaño de 4 × 6 vertical como opción del controlador. La app no requiere administrador para imprimir; el instalador del controlador sí puede requerirlo. La versión Windows registra huellas del PDF para no enviar dos veces la misma guía, incluso si no pudo confirmar el primer intento. Revisa la cola ante un envío incierto. El bloqueo persistente de duplicados todavía no está implementado en las versiones macOS y Linux.
 
 **Pruebas y límites:** la detección, el recorte, la selección de colas y el rechazo de tamaños incorrectos se comprueban con guías sintéticas y llamadas simuladas. No se validó en papel con Zebra, Amazon u otras marcas o formatos comerciales. Un envío aceptado por la cola no confirma que haya salido la etiqueta. No hay ejecutables publicados en este repositorio.
 
 ## Código, pruebas y licencia
 
-- [`macos/`](macos/): interfaz y backend CUPS.
+- [`macos/`](macos/): interfaz y backend CUPS compartido con Linux.
+- [`linux/`](linux/): iniciador de escritorio para Linux.
 - [`windows/`](windows/): interfaz y puente al administrador de impresión de Windows.
 - [`tests/`](tests/): pruebas sin enviar trabajos a la impresora; ejecuta `python tests/smoke.py` desde el entorno virtual.
 
