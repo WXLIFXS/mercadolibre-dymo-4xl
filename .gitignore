@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.py[cod]
+dist/
+build/
+*.spec
+*.exe
+*.app/
+*.pdf
+*.png
+*.sqlite3
+*.log
+.env*
+.DS_Store
