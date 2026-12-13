@@ -29,7 +29,7 @@ def main():
     def run(*command):
         subprocess.run(command, cwd=ROOT, check=True)
 
-    run(python, "-m", "pip", "install", "-r", ROOT / "windows/installer/requirements-build.txt")
+    run(python, "-m", "pip", "install", "--require-hashes", "--only-binary=:all:", "-r", ROOT / "windows/installer/requirements-build.txt")
     run(python, ROOT / "tests/smoke.py")
     python_license = Path(sys.base_prefix) / "LICENSE.txt"
     if not python_license.is_file():

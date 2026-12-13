@@ -92,6 +92,9 @@ El administrador de impresión de Windows debe mostrar el tamaño de 4 × 6 vert
 
 ## Código, pruebas y licencia
 
+- [GitHub Actions](../../actions): flujo de compilación manual para generar los dos ejecutables sin firmar y sus SHA-256 cuando esté habilitado. No publica ni firma binarios.
+- [Preparar MSIX para Microsoft Store](windows/store/): prueba estructural local y pasos para la identidad reservada de Partner Center. No es un instalador listo para distribuir.
+
 - [`macos/`](macos/): interfaz y backend CUPS compartido con Linux.
 - [`macos/native/`](macos/native/): interfaz AppKit/PDFKit con accesibilidad para Dot, comprobación de una sola etiqueta, icono y pruebas.
 - [`linux/`](linux/): iniciador de escritorio para Linux.
