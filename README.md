@@ -16,6 +16,25 @@ La detección no es OCR ni reconoce tiendas, barcodes o etiquetas por contenido.
 - Instalar Python 3.12 con Tcl/Tk (comprueba con `python -m tkinter`).
 - Instalar el controlador de tu modelo: [centro oficial DYMO](https://www.dymo.com/user-guide.html), [controladores oficiales Zebra ZD421 para Windows](https://www.zebra.com/la/es/support-downloads/printers/desktop/zd421.html), [guía Zebra para macOS con CUPS](https://support.zebra.com/article/000012134). Los controladores no están incluidos.
 
+### macOS nativo (DYMO Seguro, compatible con Dot)
+
+La versión opcional [macos/native](macos/native/) usa Swift, AppKit y PDFKit: sus botones y el selector de archivos son controles nativos de accesibilidad, utilizables manualmente o por asistentes de escritorio como **ChatGPT Dot**. No necesita dar acceso adicional a tus cuentas ni instalar un servicio remoto. La versión inicial de Tk sigue disponible.
+
+- Abrir **Seleccionar PDF**, elegir la guía y revisar la vista previa de una única etiqueta; pulsar **Imprimir etiqueta (1 copia)**. No se envía nada al abrir un PDF. El modo automático al soltar está apagado al iniciar.
+- Usa el perfil nativo de la **DYMO LabelWriter 4XL, 1744907 4 in × 6 in**, no el tamaño personalizado. Comprueba que el PPD coincida y genera una sola página con los márgenes de ese controlador. Antes de habilitar impresión verifica con el filtro CUPS que salga un único raster no blanco a 300 dpi (1200 × 1800). Envía una sola copia, sin hojas separadoras ni papel continuo.
+- Guarda localmente una huella visual del documento y bloquea un segundo envío, incluso al recortar de nuevo o ante un estado incierto. Requiere que la cola esté libre. No reintentes automáticamente si la cola no confirma.
+- Validado físicamente con una LabelWriter 4XL en una Mac con Apple Silicon: dos guías reales distintas, una etiqueta por guía, sin hojas extra. No hay garantía de una impresora mal calibrada o con otro papel.
+
+Instala el controlador oficial de DYMO, las herramientas de desarrollo de Xcode y Python 3.12 o superior. Desde el repositorio:
+
+```sh
+bash macos/native/build.sh
+```
+
+Se crea una app local con icono de impresora en `~/Applications/MercadoLibre DYMO Seguro.app`, sin sustituir la versión anterior (si esa ruta existe, indica una nueva ruta como argumento al script). Para una cola con nombre diferente, el código admite la variable de entorno `DYMO_PRINTER` (solo si el PPD anuncia exactamente el perfil validado). Para Zebra u otras impresoras, usa la variante general que sigue.
+
+Pruebas sin imprimir: `python macos/native/test_native.py` desde un entorno virtual que tenga PyMuPDF. El módulo `rastercheck.c` lee los archivos raster; no envía trabajos a la impresora.
+
 ### macOS
 
 ```sh
@@ -49,13 +68,14 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe windows\dymo_mercadolibre_printer.py
 ```
 
-El administrador de impresión de Windows debe mostrar el tamaño de 4 × 6 vertical como opción del controlador. La app no requiere administrador para imprimir; el instalador del controlador sí puede requerirlo. La versión Windows registra huellas del PDF para no enviar dos veces la misma guía, incluso si no pudo confirmar el primer intento. Revisa la cola ante un envío incierto. El bloqueo persistente de duplicados todavía no está implementado en las versiones macOS y Linux.
+El administrador de impresión de Windows debe mostrar el tamaño de 4 × 6 vertical como opción del controlador. La app no requiere administrador para imprimir; el instalador del controlador sí puede requerirlo. La versión Windows registra huellas del PDF para no enviar dos veces la misma guía, incluso si no pudo confirmar el primer intento. Revisa la cola ante un envío incierto. El bloqueo persistente de duplicados también está implementado en la versión nativa macOS (DYMO Seguro); no en la variante general Tk de macOS y Linux.
 
-**Pruebas y límites:** la detección, el recorte, la selección de colas y el rechazo de tamaños incorrectos se comprueban con guías sintéticas y llamadas simuladas. No se validó en papel con Zebra, Amazon u otras marcas o formatos comerciales. Un envío aceptado por la cola no confirma que haya salido la etiqueta. No hay ejecutables publicados en este repositorio.
+**Pruebas y límites:** la detección, el recorte, la selección de colas y el rechazo de tamaños incorrectos se comprueban con guías sintéticas y llamadas simuladas. La variante nativa sí se validó con dos guías de Mercado Libre impresas en una DYMO 4XL. No se validó en papel con Zebra, Amazon u otras marcas o formatos comerciales. Un envío aceptado por la cola no confirma que haya salido la etiqueta. No hay ejecutables publicados en este repositorio.
 
 ## Código, pruebas y licencia
 
 - [`macos/`](macos/): interfaz y backend CUPS compartido con Linux.
+- [`macos/native/`](macos/native/): interfaz AppKit/PDFKit con accesibilidad para Dot, comprobación de una sola etiqueta, icono y pruebas.
 - [`linux/`](linux/): iniciador de escritorio para Linux.
 - [`windows/`](windows/): interfaz y puente al administrador de impresión de Windows.
 - [`tests/`](tests/): pruebas sin enviar trabajos a la impresora; ejecuta `python tests/smoke.py` desde el entorno virtual.
