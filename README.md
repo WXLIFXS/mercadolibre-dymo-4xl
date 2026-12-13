@@ -60,7 +60,17 @@ python linux/dymo_mercadolibre_printer.py
 
 Configura antes tu impresora en el panel de impresión de la distribución o en tu servidor CUPS. Si vas a conectar la impresora a esa computadora y todavía no tiene un servidor de impresión, instala también el paquete `cups`. Usa un controlador de Linux compatible con tu modelo; la aplicación no instala ni modifica colas. Comprueba que `lpstat -e` muestre la cola y que `lpoptions -p NOMBRE_DE_COLA -l` anuncie un formato vertical de 4 × 6. Si el arrastre no funciona en tu escritorio o arquitectura, puedes abrir la guía con **Seleccionar PDF**. No hace falta administrador para ejecutar la app. Para servidores sin escritorio, el lanzador gráfico no aplica.
 
-### Windows 10/11 x64 (PowerShell)
+### Windows 10/11 (x64): instalación con asistente
+
+1. En [Descargas de GitHub](https://github.com/WXLIFXS/mercadolibre-dymo-4xl/releases/tag/v1.1.0), baja **Guias-Termicas-4x6-Windows-x64-Setup.exe** desde **Assets**.
+2. Abre el instalador y sigue el asistente. Se instala para tu usuario, agrega un acceso en Inicio y ofrece uno opcional en el escritorio. No necesitas Python ni permisos de administrador para instalar esta app.
+3. Instala por separado el controlador oficial de [DYMO](https://www.dymo.com/user-guide.html), [Zebra](https://www.zebra.com/la/es/support-downloads/printers/desktop/zd421.html) o el fabricante de tu equipo. Comprueba que Windows muestre tu impresora y que la cola ofrezca papel de **4 × 6 pulgadas en vertical**.
+4. Abre **Guías Térmicas 4x6** desde Inicio, elige **Seleccionar PDF**, revisa el recorte y selecciona tu impresora. Pulsa **Imprimir etiqueta** solo una vez. Abrir el programa o el PDF no imprime si la opción de autoimpresión sigue apagada.
+
+**Sin instalar:** baja **Guias-Termicas-4x6-Portable.exe** en la misma página. Incluye Python y no requiere asistente, pero sí el controlador de tu impresora. Esta primera compilación se ofrece como **versión preliminar**: la compilación y las pruebas de recorte pasaron, pero falta verificar la instalación en otra PC y la impresión en Windows. Los ejecutables no tienen firma de código y una política de Windows puede bloquearlos. No cambies la política ni desactives protecciones para abrirlos. Descárgalos únicamente desde este repositorio y compara sus SHA-256 con **SHA256SUMS.txt** si quieres verificar su integridad. Puedes desinstalar la versión instalada desde **Configuración → Aplicaciones**; se conserva el registro local contra duplicados.
+
+#### Desde el código fuente o para compilar el instalador
+
 
 ```powershell
 py -3.12 -m venv .venv
@@ -68,9 +78,17 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe windows\dymo_mercadolibre_printer.py
 ```
 
+Para crear ambos ejecutables y sus sumas SHA-256, instala Python 3.12 x64 e [Inno Setup 6.7.3](https://jrsoftware.org/inno-setup/downloads). Desde el repositorio:
+
+```powershell
+py -3.12 windows/installer/build.py --iscc "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" --version 1.1.0
+```
+
+El script ejecuta primero las pruebas sin imprimir y genera los archivos en `dist/`. Los controladores no se empaquetan ni se instalan desde la app.
+
 El administrador de impresión de Windows debe mostrar el tamaño de 4 × 6 vertical como opción del controlador. La app no requiere administrador para imprimir; el instalador del controlador sí puede requerirlo. La versión Windows registra huellas del PDF para no enviar dos veces la misma guía, incluso si no pudo confirmar el primer intento. Revisa la cola ante un envío incierto. El bloqueo persistente de duplicados también está implementado en la versión nativa macOS (DYMO Seguro); no en la variante general Tk de macOS y Linux.
 
-**Pruebas y límites:** la detección, el recorte, la selección de colas y el rechazo de tamaños incorrectos se comprueban con guías sintéticas y llamadas simuladas. La variante nativa sí se validó con dos guías de Mercado Libre impresas en una DYMO 4XL. No se validó en papel con Zebra, Amazon u otras marcas o formatos comerciales. Un envío aceptado por la cola no confirma que haya salido la etiqueta. No hay ejecutables publicados en este repositorio.
+**Pruebas y límites:** la detección, el recorte, la selección de colas y el rechazo de tamaños incorrectos se comprueban con guías sintéticas y llamadas simuladas. La variante nativa sí se validó con dos guías de Mercado Libre impresas en una DYMO 4XL. No se validó en papel con Zebra, Amazon u otras marcas o formatos comerciales. Un envío aceptado por la cola no confirma que haya salido la etiqueta. El instalador y la versión portable se publican en Releases, aparte del código fuente.
 
 ## Código, pruebas y licencia
 

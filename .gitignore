@@ -12,3 +12,5 @@ build/
 *.log
 .env*
 .DS_Store
+.venv-release/
+inno-portable/
